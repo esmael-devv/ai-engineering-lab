@@ -27,10 +27,8 @@ from pdf_ingestion import ingest_pdf
 BASE_DIR = Path(__file__).resolve().parent
 DB_DIR = BASE_DIR / "pdf_chroma_db"
 
-# Shared .env location from your previous projects
-load_dotenv(
-    Path(__file__).resolve().parents[2] / ".env"
-)
+
+load_dotenv()
 
 if not os.getenv("GROQ_API_KEY"):
     raise RuntimeError("GROQ_API_KEY not found in .env")

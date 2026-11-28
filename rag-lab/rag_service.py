@@ -15,9 +15,7 @@ from prompts import get_rag_prompt
 
 BASE_DIR = Path(__file__).resolve().parent
 
-load_dotenv(
-    BASE_DIR.parents[1] / ".env"
-)
+load_dotenv()
 
 if not os.getenv("GROQ_API_KEY"):
     raise RuntimeError("GROQ_API_KEY not found")
