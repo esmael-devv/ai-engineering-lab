@@ -98,13 +98,18 @@ def build_metrics(report):
 
     return (
         f"### {count}/{TOTAL_QUESTIONS}\nQuestions answered",
-        f"### {average:.1f}%\nAverage relevance"
+        f"### {average:.1f}%\nAverage keyword relevance"
         if average is not None
-        else "### —\nAverage relevance",
+        else "### —\nAverage keyword relevance",
         f"### {fillers}\nPotential fillers",
-        f"### {weakest_topic}\nWeakest area",
+        f"### {weakest_topic}\nLowest keyword coverage",
         build_progress(count),
     )
+
+
+def quality_label(item):
+    quality = item["evaluation"].get("quality")
+    return f"{quality['score']:g}/100" if quality else "Unavailable"
 
 
 def build_scorecard(session):
@@ -112,10 +117,11 @@ def build_scorecard(session):
         [
             item["question_id"],
             item["topic"],
-            item["relevance"],
-            item["fillers"],
+            item["relevance_score"],
+            quality_label(item),
+            item["evaluation"]["detect_filler_words"]["total_fillers"],
         ]
-        for item in session.get_scorecard()
+        for item in session.memory.get_history()
     ]
 
 
@@ -131,11 +137,12 @@ def format_feedback(result):
     missing = ", ".join(relevance["missing_keywords"]) or "None"
 
     feedback = (
-        f"### {result['topic']} · {result['relevance_score']}%\n\n"
+        f"### {result['topic']} · AI quality {quality_label(result)}\n\n"
+        f"**Keyword relevance:** {result['relevance_score']}%\n\n"
         f"{result['feedback']}\n\n"
         "---\n\n"
-        f"**Matched concepts:** {matched}\n\n"
-        f"**Missing concepts:** {missing}\n\n"
+        f"**Matched terms:** {matched}\n\n"
+        f"**Unmatched terms:** {missing}\n\n"
         f"**Potential fillers:** {fillers['total_fillers']} "
         f"({fillers['filler_percentage']}%)"
     )
@@ -235,21 +242,26 @@ def generate_report(memory):
 
     missing = ", ".join(weakest["missing_keywords"]) or "None"
 
+    rows = memory.get_history()
+    scores = [r["evaluation"]["quality"]["score"] for r in rows if r["evaluation"].get("quality")]
+    average = f"{sum(scores) / len(scores):.1f}/100" if scores else "Unavailable"
     history = "\n".join(
-        f"- **{item['topic']}** — {item['score']}%"
-        for item in report["performance_history"]
+        f"- **{r['question_id']} · {r['topic']}** — AI quality {quality_label(r)}, "
+        f"keywords {r['relevance_score']}%"
+        for r in rows
     )
 
     return (
         "## Interview Performance Report\n\n"
         f"**Questions completed:** "
         f"{report['total_questions']}/{TOTAL_QUESTIONS}\n\n"
-        f"**Average relevance:** {report['average_relevance']}%\n\n"
+        f"**Average keyword relevance:** {report['average_relevance']}%\n\n"
+        f"**Average AI quality:** {average} ({len(scores)}/{len(rows)} scored)\n\n"
         f"**Total potential fillers:** {report['total_fillers']}\n\n"
         "---\n\n"
-        "### Strongest area\n\n"
+        "### Highest keyword coverage\n\n"
         f"{strongest['topic']} — {strongest['score']}%\n\n"
-        "### Weakest area\n\n"
+        "### Lowest keyword coverage\n\n"
         f"{weakest['topic']} — {weakest['score']}%\n\n"
         f"**Question:** {weakest['question']}\n\n"
         f"**Concepts to review:** {missing}\n\n"
@@ -306,7 +318,7 @@ with gr.Blocks(title="InterviewIQ") as demo:
         )
 
         average_metric = gr.Markdown(
-            "### —\nAverage relevance",
+            "### —\nAverage keyword relevance",
             elem_classes=["metric"],
         )
 
@@ -316,7 +328,7 @@ with gr.Blocks(title="InterviewIQ") as demo:
         )
 
         weakest_metric = gr.Markdown(
-            "### —\nWeakest area",
+            "### —\nLowest keyword coverage",
             elem_classes=["metric"],
         )
 
@@ -358,10 +370,11 @@ with gr.Blocks(title="InterviewIQ") as demo:
             headers=[
                 "Question",
                 "Topic",
-                "Relevance (%)",
+                "Keywords (%)",
+                "AI quality",
                 "Fillers",
             ],
-            datatype=["str", "str", "number", "number"],
+            datatype=["str", "str", "number", "str", "number"],
             value=[],
             interactive=False,
         )
