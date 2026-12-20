@@ -1,5 +1,6 @@
 import json
 
+from agents.quality import assess
 from core.llm_client import LLMClient
 from tools.tool_registry import TOOL_REGISTRY, TOOL_SCHEMAS
 
@@ -158,21 +159,8 @@ class EvaluatorAgent:
 
                 fallback_tools.append(tool_name)
 
-        messages.append(
-            {
-                "role": "user",
-                "content": (
-                    "Using these verified evaluation results, "
-                    "provide concise feedback under 80 words. "
-                    "Include one strength where supported and "
-                    "one actionable improvement. "
-                    "Do not equate keyword coverage with correctness. "
-                    f"Results: {json.dumps(results)}"
-                ),
-            }
-        )
-
-        feedback = self.client.generate(messages)
+        quality, feedback = assess(self.client, question, answer)
+        results["quality"] = quality
 
         return {
             "question_id": question["id"],
