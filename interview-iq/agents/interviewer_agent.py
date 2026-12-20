@@ -76,7 +76,8 @@ class InterviewerAgent:
         seen = {row["question_id"] for row in history}
         last = history[-1]
         topic = last["topic"]
-        score = last["relevance_score"]
+        quality = last["evaluation"].get("quality")
+        score = quality["score"] if quality else last["relevance_score"]
         level = "foundation" if score < 40 else "applied" if score < 70 else "advanced"
         rotation = [q for q in INTERVIEW_BANK if q["id"] not in seen]
         same = [q for q in FOLLOW_UPS if q["topic"] == topic and q["id"] not in seen]
@@ -96,7 +97,7 @@ class InterviewerAgent:
 
         context = {
             "history": [
-                [row["topic"], row["relevance_score"],
+                [row["topic"], (row["evaluation"].get("quality") or {}).get("score", row["relevance_score"]),
                  row["evaluation"]["score_relevance"]["missing_keywords"]]
                 for row in history
             ],
@@ -109,8 +110,8 @@ class InterviewerAgent:
         try:
             selected = self.client.generate([
                 {"role": "system", "content": (
-                    "Choose the best next interview question for the missing concepts. "
-                    "History rows contain topic, keyword coverage and missing terms. "
+                    "Choose the best next interview question based on the routing score. "
+                    "History rows contain topic, routing score and unmatched terms. "
                     "Prefer the target level. At 90% or higher favor a new topic. "
                     "Return only one exact option ID."
                 )},
