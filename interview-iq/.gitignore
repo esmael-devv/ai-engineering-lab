@@ -26,3 +26,6 @@ htmlcov/
 # Application logs
 *.log
 logs/
+
+# Private resumes
+*.[pP][dD][fF]
