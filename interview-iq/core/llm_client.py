@@ -14,16 +14,32 @@ class LLMClient:
             max_retries=settings.max_retries,
         )
 
+    def chat(
+        self,
+        messages: list[dict],
+        tools: list[dict] | None = None,
+    ):
+        request = {
+            "model": self._settings.llm_model,
+            "messages": messages,
+            "temperature": self._settings.temperature,
+        }
+
+        if tools:
+            request["tools"] = tools
+            request["tool_choice"] = "auto"
+
+        response = self._client.chat.completions.create(**request)
+
+        return response.choices[0].message
+
     def generate(self, messages: list[dict]) -> str:
-        response = self._client.chat.completions.create(
-            model=self._settings.llm_model,
-            messages=messages,
-            temperature=self._settings.temperature,
-        )
+        message = self.chat(messages)
 
-        content = response.choices[0].message.content
-
-        if not content or not content.strip():
+        if not message.content or not message.content.strip():
             raise ValueError("LLM returned an empty response")
 
-        return content.strip()
+        return message.content.strip()
+
+    def close(self):
+        self._client.close()
