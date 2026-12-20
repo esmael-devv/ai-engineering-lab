@@ -1,5 +1,6 @@
 import atexit
 import logging
+from pathlib import Path
 
 import gradio as gr
 
@@ -23,6 +24,10 @@ evaluator = EvaluatorAgent(client)
 coach = CoachAgent(client)
 
 TOTAL_QUESTIONS = len(INTERVIEW_BANK)
+
+CSS = (Path(__file__).resolve().parent / "ui" / "styles.css").read_text(
+    encoding="utf-8"
+)
 
 
 def get_session(memory):
@@ -51,19 +56,39 @@ def get_question(index):
     )
 
 
+def build_progress(count):
+    percentage = round(count / TOTAL_QUESTIONS * 100)
+
+    return f"""
+        <div class="progress-label">
+            <span>Interview progress</span>
+            <span>{percentage}%</span>
+        </div>
+
+        <div class="progress-track">
+            <div class="progress-fill"
+                 style="width: {percentage}%">
+            </div>
+        </div>
+    """
+
+
 def build_metrics(report):
     count = report["total_questions"]
     average = report["average_relevance"]
     fillers = report["total_fillers"]
     weakest = report["weakest_area"]
 
+    weakest_topic = weakest["topic"] if count >= 2 and weakest else "—"
+
     return (
         f"### {count}/{TOTAL_QUESTIONS}\nQuestions answered",
-        f"### {average:.2f}%\nAverage relevance"
+        f"### {average:.1f}%\nAverage relevance"
         if average is not None
         else "### —\nAverage relevance",
         f"### {fillers}\nPotential fillers",
-        f"### {weakest['topic']}\nWeakest area" if weakest else "### —\nWeakest area",
+        f"### {weakest_topic}\nWeakest area",
+        build_progress(count),
     )
 
 
@@ -235,77 +260,108 @@ def reset_interview():
 with gr.Blocks(title="InterviewIQ") as demo:
     memory_state = gr.State(value=SessionMemory)
 
-    gr.Markdown("# InterviewIQ")
-    gr.Markdown("Practice interviews, receive feedback and track your progress.")
+    gr.Markdown(
+        "# InterviewIQ\nPractice technical interviews with personalized AI coaching.",
+        elem_id="hero",
+    )
+
+    progress = gr.HTML(build_progress(0))
 
     with gr.Row():
-        with gr.Column():
-            questions_metric = gr.Markdown(
-                f"### 0/{TOTAL_QUESTIONS}\nQuestions answered"
-            )
+        questions_metric = gr.Markdown(
+            f"### 0/{TOTAL_QUESTIONS}\nQuestions answered",
+            elem_classes=["metric"],
+        )
 
-        with gr.Column():
-            average_metric = gr.Markdown("### —\nAverage relevance")
+        average_metric = gr.Markdown(
+            "### —\nAverage relevance",
+            elem_classes=["metric"],
+        )
 
-        with gr.Column():
-            filler_metric = gr.Markdown("### 0\nPotential fillers")
+        filler_metric = gr.Markdown(
+            "### 0\nPotential fillers",
+            elem_classes=["metric"],
+        )
 
-        with gr.Column():
-            weakest_metric = gr.Markdown("### —\nWeakest area")
+        weakest_metric = gr.Markdown(
+            "### —\nWeakest area",
+            elem_classes=["metric"],
+        )
 
-    with gr.Row():
-        with gr.Column(scale=1):
+    with gr.Row(equal_height=True):
+        with gr.Column(scale=1, elem_classes=["panel"]):
             gr.Markdown("## Interview")
 
-            current_question = gr.Markdown(get_question(0))
+            current_question = gr.Markdown(
+                get_question(0),
+                elem_id="question",
+            )
 
             answer_box = gr.Textbox(
                 label="Your answer",
-                placeholder="Type your answer here...",
+                placeholder="Explain your approach, reasoning and outcome...",
                 lines=8,
                 max_lines=15,
+                elem_id="answer",
             )
 
             submit_button = gr.Button(
-                "Submit Answer",
+                "Submit Answer →",
                 variant="primary",
+                elem_id="submit",
             )
 
-        with gr.Column(scale=1):
+        with gr.Column(scale=1, elem_classes=["panel"]):
             gr.Markdown("## AI Feedback")
 
-            feedback_panel = gr.Markdown("Submit an answer to receive feedback.")
+            feedback_panel = gr.Markdown(
+                "Submit your first answer to receive feedback.",
+                elem_id="feedback",
+            )
 
-    gr.Markdown("## Live Scorecard")
+    with gr.Column(elem_classes=["panel"]):
+        gr.Markdown("## Performance Scorecard")
 
-    scorecard = gr.Dataframe(
-        headers=[
-            "Question ID",
-            "Topic",
-            "Relevance (%)",
-            "Fillers",
-        ],
-        datatype=["str", "str", "number", "number"],
-        value=[],
-        interactive=False,
-    )
+        scorecard = gr.Dataframe(
+            headers=[
+                "Question",
+                "Topic",
+                "Relevance (%)",
+                "Fillers",
+            ],
+            datatype=["str", "str", "number", "number"],
+            value=[],
+            interactive=False,
+        )
 
-    gr.Markdown("## Ask your AI Coach")
+    with gr.Column(elem_classes=["panel"]):
+        gr.Markdown("## AI Interview Coach")
 
-    coach_question = gr.Textbox(
-        label="Ask about your performance",
-        placeholder="What is my weakest area?",
-        lines=2,
-    )
+        with gr.Row():
+            weakness_button = gr.Button("My weakest area")
 
-    coach_button = gr.Button("Ask Coach")
+            improve_button = gr.Button("How can I improve?")
 
-    coach_response = gr.Markdown()
+            example_button = gr.Button("Show a better answer")
+
+        coach_question = gr.Textbox(
+            label="Ask your coach",
+            placeholder="Ask anything about your interview performance...",
+            lines=2,
+        )
+
+        coach_button = gr.Button(
+            "Ask Coach",
+            variant="primary",
+        )
+
+        coach_response = gr.Markdown(elem_id="coach-response")
 
     with gr.Row():
         report_button = gr.Button(
-            "Generate Final Report",
+            "Generate Performance Report",
             variant="primary",
+            elem_id="report-button",
         )
 
         reset_button = gr.Button(
@@ -315,20 +371,25 @@ with gr.Blocks(title="InterviewIQ") as demo:
 
     final_report = gr.Markdown()
 
+    dashboard_outputs = [
+        memory_state,
+        current_question,
+        answer_box,
+        feedback_panel,
+        scorecard,
+        questions_metric,
+        average_metric,
+        filler_metric,
+        weakest_metric,
+        progress,
+        submit_button,
+    ]
+
     submit_button.click(
         fn=submit_answer,
         inputs=[answer_box, memory_state],
         outputs=[
-            memory_state,
-            current_question,
-            answer_box,
-            feedback_panel,
-            scorecard,
-            questions_metric,
-            average_metric,
-            filler_metric,
-            weakest_metric,
-            submit_button,
+            *dashboard_outputs,
             coach_response,
             final_report,
         ],
@@ -337,6 +398,40 @@ with gr.Blocks(title="InterviewIQ") as demo:
     coach_button.click(
         fn=ask_coach,
         inputs=[coach_question, memory_state],
+        outputs=coach_response,
+    )
+
+    coach_question.submit(
+        fn=ask_coach,
+        inputs=[coach_question, memory_state],
+        outputs=coach_response,
+    )
+
+    weakness_button.click(
+        fn=lambda memory: ask_coach(
+            "What is my weakest area and why?",
+            memory,
+        ),
+        inputs=memory_state,
+        outputs=coach_response,
+    )
+
+    improve_button.click(
+        fn=lambda memory: ask_coach(
+            "Give me three specific improvements based on my answers.",
+            memory,
+        ),
+        inputs=memory_state,
+        outputs=coach_response,
+    )
+
+    example_button.click(
+        fn=lambda memory: ask_coach(
+            "Rewrite my most recent answer as a strong interview "
+            "response without inventing personal achievements.",
+            memory,
+        ),
+        inputs=memory_state,
         outputs=coach_response,
     )
 
@@ -350,20 +445,23 @@ with gr.Blocks(title="InterviewIQ") as demo:
         fn=reset_interview,
         inputs=[],
         outputs=[
-            memory_state,
-            current_question,
-            answer_box,
-            feedback_panel,
-            scorecard,
-            questions_metric,
-            average_metric,
-            filler_metric,
-            weakest_metric,
-            submit_button,
+            *dashboard_outputs,
             coach_question,
             coach_response,
             final_report,
         ],
+    )
+
+
+if __name__ == "__main__":
+    demo.queue().launch(
+        inbrowser=True,
+        css=CSS,
+        theme=gr.themes.Soft(
+            primary_hue="teal",
+            secondary_hue="blue",
+            neutral_hue="slate",
+        ),
     )
 
 

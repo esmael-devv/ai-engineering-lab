@@ -1,0 +1,124 @@
+.gradio-container {
+    max-width: 1280px !important;
+    margin: auto !important;
+    padding: 28px !important;
+}
+
+#hero {
+    background: linear-gradient(120deg, #111827, #1e3a5f);
+    border-radius: 20px;
+    padding: 32px;
+    margin-bottom: 12px;
+}
+
+#hero h1 {
+    color: white !important;
+    font-size: 34px !important;
+    font-weight: 750;
+    letter-spacing: -1px;
+}
+
+#hero p {
+    color: #cbd5e1 !important;
+    font-size: 15px;
+}
+
+.metric {
+    padding: 20px !important;
+    border-radius: 16px !important;
+    border: 1px solid var(--border-color-primary) !important;
+    background: var(--block-background-fill) !important;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.04);
+}
+
+.metric h3 {
+    font-size: 26px !important;
+    font-weight: 700 !important;
+    color: #0d9488 !important;
+    margin-bottom: 6px !important;
+}
+
+.panel {
+    padding: 24px !important;
+    border-radius: 18px !important;
+    border: 1px solid var(--border-color-primary) !important;
+    background: var(--block-background-fill) !important;
+}
+
+.panel h2 {
+    font-size: 20px !important;
+    font-weight: 650 !important;
+}
+
+#question h3 {
+    font-size: 21px !important;
+    line-height: 1.5 !important;
+    font-weight: 600 !important;
+}
+
+#answer textarea {
+    font-size: 16px !important;
+    line-height: 1.65 !important;
+    padding: 16px !important;
+}
+
+#feedback {
+    line-height: 1.75 !important;
+}
+
+#submit,
+#report-button {
+    background: #0f766e !important;
+    color: white !important;
+    border-radius: 12px !important;
+    min-height: 48px !important;
+    font-weight: 600 !important;
+}
+
+#submit:hover,
+#report-button:hover {
+    background: #115e59 !important;
+}
+
+.progress-track {
+    height: 9px;
+    background: #e2e8f0;
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #0d9488, #2dd4bf);
+    border-radius: 10px;
+    transition: width 0.4s ease;
+}
+
+.progress-label {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    font-weight: 600;
+}
+
+#coach-response {
+    line-height: 1.75 !important;
+}
+
+@media (max-width: 768px) {
+    .gradio-container {
+        padding: 12px !important;
+    }
+
+    .panel {
+        padding: 16px !important;
+    }
+
+    #hero {
+        padding: 22px;
+    }
+
+    .metric h3 {
+        font-size: 22px !important;
+    }
+}
