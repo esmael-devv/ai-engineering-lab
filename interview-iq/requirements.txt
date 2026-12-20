@@ -9,3 +9,6 @@ pydantic>=2,<3
 
 # User interface
 gradio
+
+# Resume extraction
+pypdf>=6.21.4,<7
