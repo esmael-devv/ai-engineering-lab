@@ -1,0 +1,11 @@
+# LLM integration
+openai
+
+# Environment configuration
+python-dotenv
+
+# Data validation
+pydantic>=2,<3
+
+# User interface
+gradio

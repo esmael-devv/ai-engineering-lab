@@ -1,0 +1,10 @@
+-r requirements.txt
+
+# Unit testing
+pytest
+
+# Test coverage
+pytest-cov
+
+# Code quality and formatting
+ruff
