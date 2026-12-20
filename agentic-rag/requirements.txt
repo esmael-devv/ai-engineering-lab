@@ -1,0 +1,23 @@
+
+# AI model integration
+langchain-groq
+langchain-core
+
+# Web search
+langchain-community
+ddgs
+
+# Agent schemas and validation
+pydantic>=2,<3
+
+# User interface
+gradio
+
+# Configuration
+python-dotenv
+
+# Redis-backed memory
+redis
+
+# Testing
+pytest

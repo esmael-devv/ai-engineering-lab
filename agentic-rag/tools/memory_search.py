@@ -2,9 +2,11 @@
 import importlib.util
 import json
 import re
+import os
 from functools import lru_cache
 from pathlib import Path
 
+from tools.redis_memory import get_memories as get_redis_memories
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -49,8 +51,10 @@ def get_existing_memory_module():
 
 
 def retrieve_session_memories(session_id):
-    module = get_existing_memory_module()
+    if os.getenv("MEMORY_BACKEND") == "redis":
+        return get_redis_memories(session_id)
 
+    module = get_existing_memory_module()
     return module.get_memories(session_id)
 
 
