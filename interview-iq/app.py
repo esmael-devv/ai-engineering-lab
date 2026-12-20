@@ -6,6 +6,7 @@ import gradio as gr
 
 from agents.coach_agent import CoachAgent
 from agents.evaluator_agent import EvaluatorAgent
+from agents.interviewer_agent import BANK, InterviewerAgent
 from core.config import load_settings
 from core.llm_client import LLMClient
 from core.session_memory import SessionMemory
@@ -22,6 +23,20 @@ atexit.register(client.close)
 
 evaluator = EvaluatorAgent(client)
 coach = CoachAgent(client)
+interviewer = InterviewerAgent(client)
+
+
+class InterviewMemory(SessionMemory):
+    def __init__(self):
+        super().__init__()
+        self.current_id = INTERVIEW_BANK[0]["id"]
+        self.mode = None
+
+    def clear(self):
+        super().clear()
+        self.current_id = INTERVIEW_BANK[0]["id"]
+        self.mode = None
+
 
 TOTAL_QUESTIONS = len(INTERVIEW_BANK)
 
@@ -38,7 +53,7 @@ def get_session(memory):
     )
 
 
-def get_question(index):
+def get_question(index, current_id=None):
     if index >= TOTAL_QUESTIONS:
         return (
             "### Interview completed\n\n"
@@ -46,7 +61,7 @@ def get_question(index):
             "for personalized feedback."
         )
 
-    question = INTERVIEW_BANK[index]
+    question = BANK[current_id] if current_id else INTERVIEW_BANK[index]
 
     return (
         f"**Question {index + 1} of {TOTAL_QUESTIONS}** "
@@ -136,7 +151,7 @@ def format_feedback(result):
     return feedback
 
 
-def submit_answer(answer, memory):
+def submit_answer(answer, memory, mode):
     if not answer or not answer.strip():
         raise gr.Error("Please enter an answer.")
 
@@ -152,21 +167,30 @@ def submit_answer(answer, memory):
 
     try:
         result = session.submit_answer(
-            INTERVIEW_BANK[index],
+            BANK[memory.current_id],
             answer.strip(),
         )
 
         report = session.generate_final_report()
+        memory.mode = memory.mode or mode
         completed = memory.count() >= TOTAL_QUESTIONS
+        if not completed:
+            next_question = (
+                interviewer.select(memory.get_history())
+                if memory.mode == "Adaptive"
+                else INTERVIEW_BANK[memory.count()]
+            )
+            memory.current_id = next_question["id"]
 
         return (
             memory,
-            get_question(memory.count()),
+            get_question(memory.count(), memory.current_id),
             gr.update(value="", interactive=not completed),
             format_feedback(result),
             build_scorecard(session),
             *build_metrics(report),
             gr.update(interactive=not completed),
+            gr.update(value=memory.mode, interactive=False),
             "",
             "",
         )
@@ -238,7 +262,7 @@ def generate_report(memory):
 
 
 def reset_interview():
-    memory = SessionMemory()
+    memory = InterviewMemory()
 
     session = get_session(memory)
     report = session.generate_final_report()
@@ -251,6 +275,7 @@ def reset_interview():
         [],
         *build_metrics(report),
         gr.update(interactive=True),
+        gr.update(interactive=True),
         "",
         "",
         "",
@@ -258,11 +283,18 @@ def reset_interview():
 
 
 with gr.Blocks(title="InterviewIQ") as demo:
-    memory_state = gr.State(value=SessionMemory)
+    memory_state = gr.State(value=InterviewMemory)
 
     gr.Markdown(
         "# InterviewIQ\nPractice technical interviews with personalized AI coaching.",
         elem_id="hero",
+    )
+
+    mode = gr.Radio(
+        choices=["Fixed", "Adaptive"],
+        value="Fixed",
+        label="Interview mode",
+        info="Fixed covers all topics. Adaptive uses some of the four slots for follow-ups. Restart to switch.",
     )
 
     progress = gr.HTML(build_progress(0))
@@ -383,11 +415,12 @@ with gr.Blocks(title="InterviewIQ") as demo:
         weakest_metric,
         progress,
         submit_button,
+        mode,
     ]
 
     submit_button.click(
         fn=submit_answer,
-        inputs=[answer_box, memory_state],
+        inputs=[answer_box, memory_state, mode],
         outputs=[
             *dashboard_outputs,
             coach_response,
@@ -463,7 +496,3 @@ if __name__ == "__main__":
             neutral_hue="slate",
         ),
     )
-
-
-if __name__ == "__main__":
-    demo.queue().launch(inbrowser=True)
