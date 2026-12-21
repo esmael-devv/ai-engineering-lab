@@ -16,3 +16,6 @@ pypdf>=6.21.4,<7
 # Local resume search
 chromadb==1.5.9
 tokenizers==0.22.2
+
+# Microphone processing
+numpy>=1.26
