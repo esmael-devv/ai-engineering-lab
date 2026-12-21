@@ -41,5 +41,13 @@ class LLMClient:
 
         return message.content.strip()
 
+    def transcribe(self, audio: bytes) -> str:
+        response = self._client.audio.transcriptions.create(
+            file=("answer.wav", audio, "audio/wav"),
+            model="whisper-large-v3-turbo",
+            response_format="json",
+        )
+        return response.text
+
     def close(self):
         self._client.close()
