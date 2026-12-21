@@ -136,7 +136,7 @@ def build_scorecard(session):
     ]
 
 
-def format_feedback(result):
+def format_feedback(result, number):
     evaluation = result["evaluation"]
 
     relevance = evaluation["score_relevance"]
@@ -148,8 +148,9 @@ def format_feedback(result):
     missing = ", ".join(relevance["missing_keywords"]) or "None"
 
     feedback = (
-        f"### {result['topic']} · AI quality {quality_label(result)}\n\n"
-        f"**Keyword relevance:** {result['relevance_score']}%\n\n"
+        f"### Answer {number} · {result['topic']} · AI quality {quality_label(result)}\n\n"
+        f"**Question answered:** {result['question']}\n\n"
+        f"**Keyword coverage:** {result['relevance_score']}%\n\n"
         f"{result['feedback']}\n\n"
         "---\n\n"
         f"**Matched terms:** {matched}\n\n"
@@ -234,7 +235,7 @@ def submit_answer(answer, memory, mode):
             memory,
             get_question(memory.count(), memory.current_id, memory.plan),
             gr.update(value="", interactive=not completed),
-            format_feedback(result),
+            format_feedback(result, memory.count()),
             build_scorecard(session),
             *build_metrics(report),
             gr.update(interactive=not completed),
@@ -416,7 +417,7 @@ with gr.Blocks(title="InterviewIQ", delete_cache=(600, 1800)) as demo:
             )
 
         with gr.Column(scale=1, elem_classes=["panel"]):
-            gr.Markdown("## AI Feedback")
+            gr.Markdown("## Previous answer feedback")
 
             feedback_panel = gr.Markdown(
                 "Submit your first answer to receive feedback.",
