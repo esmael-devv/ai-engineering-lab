@@ -11,6 +11,7 @@ from core.config import load_settings
 from core.llm_client import LLMClient
 from core.session_memory import SessionMemory
 from interview_bank import INTERVIEW_BANK
+from resume.follow_up import maybe_insert_follow_up
 from resume.interviewer import build_plan
 from resume.parser import ResumeError
 from services.interview_session import InterviewSession
@@ -58,7 +59,8 @@ def get_session(memory):
 
 
 def get_question(index, current_id=None, plan=None):
-    if index >= TOTAL_QUESTIONS:
+    total = len(plan) if plan else TOTAL_QUESTIONS
+    if index >= total:
         return (
             "### Interview completed\n\n"
             "Generate your final report or ask your AI coach "
@@ -73,17 +75,19 @@ def get_question(index, current_id=None, plan=None):
         else INTERVIEW_BANK[index]
     )
     source = f" · {question['source']}" if plan else ""
+    if "parent_id" in question:
+        source = f" · Follow-up to answer {index}"
 
     return (
-        f"**Question {index + 1} of {TOTAL_QUESTIONS}** "
+        f"**Question {index + 1} of {total}** "
         f" · {question['topic']} "
         f" · {question['category'].title()}{source}\n\n"
         f"### {question['question']}"
     )
 
 
-def build_progress(count):
-    percentage = round(count / TOTAL_QUESTIONS * 100)
+def build_progress(count, total=TOTAL_QUESTIONS):
+    percentage = round(count / total * 100)
 
     return f"""
         <div class="progress-label">
@@ -99,7 +103,7 @@ def build_progress(count):
     """
 
 
-def build_metrics(report):
+def build_metrics(report, total=TOTAL_QUESTIONS):
     count = report["total_questions"]
     average = report["average_relevance"]
     fillers = report["total_fillers"]
@@ -108,13 +112,13 @@ def build_metrics(report):
     weakest_topic = weakest["topic"] if count >= 2 and weakest else "—"
 
     return (
-        f"### {count}/{TOTAL_QUESTIONS}\nQuestions answered",
+        f"### {count}/{total}\nQuestions answered",
         f"### {average:.1f}%\nAverage keyword relevance"
         if average is not None
         else "### —\nAverage keyword relevance",
         f"### {fillers}\nPotential fillers",
         f"### {weakest_topic}\nLowest keyword coverage",
-        build_progress(count),
+        build_progress(count, total),
     )
 
 
@@ -207,7 +211,7 @@ def submit_answer(answer, memory, mode):
 
     index = memory.count()
 
-    if index >= TOTAL_QUESTIONS:
+    if index >= (len(memory.plan) or TOTAL_QUESTIONS):
         raise gr.Error("The interview is already complete.")
 
     session = get_session(memory)
@@ -220,7 +224,10 @@ def submit_answer(answer, memory, mode):
 
         report = session.generate_final_report()
         memory.mode = memory.mode or mode
-        completed = memory.count() >= TOTAL_QUESTIONS
+        if memory.plan:
+            maybe_insert_follow_up(memory.plan, index, result, client)
+        total = len(memory.plan) or TOTAL_QUESTIONS
+        completed = memory.count() >= total
         if not completed and memory.plan:
             memory.current_id = memory.plan[memory.count()]["id"]
         elif not completed:
@@ -237,7 +244,7 @@ def submit_answer(answer, memory, mode):
             gr.update(value="", interactive=not completed),
             format_feedback(result, memory.count()),
             build_scorecard(session),
-            *build_metrics(report),
+            *build_metrics(report, total),
             gr.update(interactive=not completed),
             gr.update(visible=False)
             if memory.plan
@@ -304,7 +311,7 @@ def generate_report(memory):
     return (
         "## Interview Performance Report\n\n"
         f"**Questions completed:** "
-        f"{report['total_questions']}/{TOTAL_QUESTIONS}\n\n"
+        f"{report['total_questions']}/{len(memory.plan) or TOTAL_QUESTIONS}\n\n"
         f"**Average keyword relevance:** {report['average_relevance']}%\n\n"
         f"**Average AI quality:** {average} ({len(scores)}/{len(rows)} scored)\n\n"
         f"**Total potential fillers:** {report['total_fillers']}\n\n"
@@ -363,8 +370,8 @@ with gr.Blocks(title="InterviewIQ", delete_cache=(600, 1800)) as demo:
 
     with gr.Accordion("Practice with a resume", open=False) as resume_panel:
         gr.Markdown(
-            "Choose a text PDF (10 MiB, 30 pages max). This starts a new four-question "
-            "interview using locally matched skills. The first run downloads an embedding model. "
+            "Choose a text PDF (10 MiB, 30 pages max). Expect four main questions and up to two follow-ups "
+            "based on your answers. The first run downloads an embedding model. "
             "Questions and answers go to Groq. Avoid confidential details."
         )
         resume_file = gr.File(label="Resume PDF", file_types=[".pdf"], type="filepath")
