@@ -11,6 +11,8 @@ from core.config import load_settings
 from core.llm_client import LLMClient
 from core.session_memory import SessionMemory
 from interview_bank import INTERVIEW_BANK
+from resume.interviewer import build_plan
+from resume.parser import ResumeError
 from services.interview_session import InterviewSession
 
 logging.basicConfig(level=logging.INFO)
@@ -31,11 +33,13 @@ class InterviewMemory(SessionMemory):
         super().__init__()
         self.current_id = INTERVIEW_BANK[0]["id"]
         self.mode = None
+        self.plan = []
 
     def clear(self):
         super().clear()
         self.current_id = INTERVIEW_BANK[0]["id"]
         self.mode = None
+        self.plan = []
 
 
 TOTAL_QUESTIONS = len(INTERVIEW_BANK)
@@ -53,7 +57,7 @@ def get_session(memory):
     )
 
 
-def get_question(index, current_id=None):
+def get_question(index, current_id=None, plan=None):
     if index >= TOTAL_QUESTIONS:
         return (
             "### Interview completed\n\n"
@@ -61,12 +65,19 @@ def get_question(index, current_id=None):
             "for personalized feedback."
         )
 
-    question = BANK[current_id] if current_id else INTERVIEW_BANK[index]
+    question = (
+        plan[index]
+        if plan
+        else BANK[current_id]
+        if current_id
+        else INTERVIEW_BANK[index]
+    )
+    source = f" · {question['source']}" if plan else ""
 
     return (
         f"**Question {index + 1} of {TOTAL_QUESTIONS}** "
         f" · {question['topic']} "
-        f" · {question['category'].title()}\n\n"
+        f" · {question['category'].title()}{source}\n\n"
         f"### {question['question']}"
     )
 
@@ -158,6 +169,34 @@ def format_feedback(result):
     return feedback
 
 
+def start_resume(path, memory):
+    if memory.count() or memory.plan:
+        raise gr.Error("Restart the interview before loading another resume.")
+    if not path:
+        raise gr.Error("Select a PDF first.")
+    try:
+        plan = build_plan(path)
+    except ResumeError as exc:
+        raise gr.Error(str(exc)) from exc
+    except Exception as exc:
+        logger.error("Resume indexing failed: %s", type(exc).__name__)
+        raise gr.Error(
+            "Cannot index PDF. Check model download access and retry."
+        ) from exc
+    fresh = InterviewMemory()
+    fresh.plan = plan
+    fresh.current_id = plan[0]["id"]
+    fresh.mode = "Resume"
+    return (
+        fresh,
+        get_question(0, plan=plan),
+        "",
+        gr.update(visible=False),
+        None,
+        gr.update(visible=False),
+    )
+
+
 def submit_answer(answer, memory, mode):
     if not answer or not answer.strip():
         raise gr.Error("Please enter an answer.")
@@ -174,14 +213,16 @@ def submit_answer(answer, memory, mode):
 
     try:
         result = session.submit_answer(
-            BANK[memory.current_id],
+            memory.plan[index] if memory.plan else BANK[memory.current_id],
             answer.strip(),
         )
 
         report = session.generate_final_report()
         memory.mode = memory.mode or mode
         completed = memory.count() >= TOTAL_QUESTIONS
-        if not completed:
+        if not completed and memory.plan:
+            memory.current_id = memory.plan[memory.count()]["id"]
+        elif not completed:
             next_question = (
                 interviewer.select(memory.get_history())
                 if memory.mode == "Adaptive"
@@ -191,13 +232,17 @@ def submit_answer(answer, memory, mode):
 
         return (
             memory,
-            get_question(memory.count(), memory.current_id),
+            get_question(memory.count(), memory.current_id, memory.plan),
             gr.update(value="", interactive=not completed),
             format_feedback(result),
             build_scorecard(session),
             *build_metrics(report),
             gr.update(interactive=not completed),
-            gr.update(value=memory.mode, interactive=False),
+            gr.update(visible=False)
+            if memory.plan
+            else gr.update(value=memory.mode, interactive=False),
+            gr.update(visible=False),
+            None,
             "",
             "",
         )
@@ -243,7 +288,11 @@ def generate_report(memory):
     missing = ", ".join(weakest["missing_keywords"]) or "None"
 
     rows = memory.get_history()
-    scores = [r["evaluation"]["quality"]["score"] for r in rows if r["evaluation"].get("quality")]
+    scores = [
+        r["evaluation"]["quality"]["score"]
+        for r in rows
+        if r["evaluation"].get("quality")
+    ]
     average = f"{sum(scores) / len(scores):.1f}/100" if scores else "Unavailable"
     history = "\n".join(
         f"- **{r['question_id']} · {r['topic']}** — AI quality {quality_label(r)}, "
@@ -287,14 +336,16 @@ def reset_interview():
         [],
         *build_metrics(report),
         gr.update(interactive=True),
-        gr.update(interactive=True),
+        gr.update(interactive=True, visible=True, value="Fixed"),
+        gr.update(visible=True),
+        None,
         "",
         "",
         "",
     )
 
 
-with gr.Blocks(title="InterviewIQ") as demo:
+with gr.Blocks(title="InterviewIQ", delete_cache=(600, 1800)) as demo:
     memory_state = gr.State(value=InterviewMemory)
 
     gr.Markdown(
@@ -308,6 +359,15 @@ with gr.Blocks(title="InterviewIQ") as demo:
         label="Interview mode",
         info="Fixed covers all topics. Adaptive uses some of the four slots for follow-ups. Restart to switch.",
     )
+
+    with gr.Accordion("Practice with a resume", open=False) as resume_panel:
+        gr.Markdown(
+            "Choose a text PDF (10 MiB, 30 pages max). This starts a new four-question "
+            "interview using locally matched skills. The first run downloads an embedding model. "
+            "Questions and answers go to Groq. Avoid confidential details."
+        )
+        resume_file = gr.File(label="Resume PDF", file_types=[".pdf"], type="filepath")
+        resume_button = gr.Button("Start resume interview")
 
     progress = gr.HTML(build_progress(0))
 
@@ -429,10 +489,29 @@ with gr.Blocks(title="InterviewIQ") as demo:
         progress,
         submit_button,
         mode,
+        resume_panel,
+        resume_file,
     ]
+
+    resume_button.click(
+        fn=start_resume,
+        inputs=[resume_file, memory_state],
+        outputs=[
+            memory_state,
+            current_question,
+            answer_box,
+            mode,
+            resume_file,
+            resume_panel,
+        ],
+        concurrency_id="interview-write",
+        concurrency_limit=1,
+    )
 
     submit_button.click(
         fn=submit_answer,
+        concurrency_id="interview-write",
+        concurrency_limit=1,
         inputs=[answer_box, memory_state, mode],
         outputs=[
             *dashboard_outputs,
@@ -489,6 +568,8 @@ with gr.Blocks(title="InterviewIQ") as demo:
 
     reset_button.click(
         fn=reset_interview,
+        concurrency_id="interview-write",
+        concurrency_limit=1,
         inputs=[],
         outputs=[
             *dashboard_outputs,
@@ -502,6 +583,7 @@ with gr.Blocks(title="InterviewIQ") as demo:
 if __name__ == "__main__":
     demo.queue().launch(
         inbrowser=True,
+        max_file_size=10 * 1024 * 1024,
         css=CSS,
         theme=gr.themes.Soft(
             primary_hue="teal",
