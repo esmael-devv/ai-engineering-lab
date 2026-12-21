@@ -41,3 +41,32 @@ class TestQuality(unittest.TestCase):
             "evaluation": {"quality": {"score": 0}, "score_relevance": {"missing_keywords": []}},
         }]
         self.assertEqual(InterviewerAgent(client).select(history)["level"], "foundation")
+
+    def test_behavioral_retry(self):
+        client = Mock()
+        valid = json.dumps({
+            "verdict": "substantive", "scores": dict.fromkeys(BEHAVIOR, 3),
+            "feedback": "Explain the outcome."
+        })
+        client.generate.side_effect = [valid.replace("ownership", "task"), valid]
+        result, _ = assess(client, INTERVIEW_BANK[1], "demo")
+        self.assertEqual(result["score"], 75)
+        self.assertEqual(client.generate.call_count, 2)
+
+    def test_fenced_response(self):
+        client = Mock()
+        client.generate.return_value = "```json\n" + json.dumps({
+            "verdict": "substantive", "scores": dict.fromkeys(TECH, 3),
+            "feedback": "Explain the outcome."
+        }) + "\n```"
+        self.assertEqual(assess(client, INTERVIEW_BANK[0], "demo")[0]["score"], 75)
+        client.generate.assert_called_once()
+
+    def test_bounded_retry_private_logs(self):
+        client = Mock()
+        client.generate.return_value = "private content"
+        with self.assertLogs("agents.quality", level="WARNING") as logs:
+            result, _ = assess(client, INTERVIEW_BANK[1], "private content")
+        self.assertIsNone(result)
+        self.assertEqual(client.generate.call_count, 2)
+        self.assertNotIn("private content", str(logs.output))
