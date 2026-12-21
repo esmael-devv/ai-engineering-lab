@@ -10,6 +10,7 @@ from agents.interviewer_agent import BANK, InterviewerAgent
 from core.config import load_settings
 from core.llm_client import LLMClient
 from core.session_memory import SessionMemory
+from core.voice import READ_QUESTION, STOP_PLAYBACK, VoiceError, transcribe_clip
 from interview_bank import INTERVIEW_BANK
 from resume.follow_up import maybe_insert_follow_up
 from resume.interviewer import build_plan
@@ -174,6 +175,16 @@ def format_feedback(result, number):
     return feedback
 
 
+def transcribe_answer(recording):
+    try:
+        return transcribe_clip(client, recording), None
+    except VoiceError as exc:
+        raise gr.Error(str(exc)) from exc
+    except Exception as exc:
+        logger.warning("Transcription failed: %s", type(exc).__name__)
+        raise gr.Error("Could not transcribe. Retry or type your answer.") from exc
+
+
 def start_resume(path, memory):
     if memory.count() or memory.plan:
         raise gr.Error("Restart the interview before loading another resume.")
@@ -199,6 +210,9 @@ def start_resume(path, memory):
         gr.update(visible=False),
         None,
         gr.update(visible=False),
+        None,
+        "",
+        gr.update(visible=True),
     )
 
 
@@ -251,6 +265,9 @@ def submit_answer(answer, memory, mode):
             else gr.update(value=memory.mode, interactive=False),
             gr.update(visible=False),
             None,
+            None,
+            "",
+            gr.update(visible=not completed),
             "",
             "",
         )
@@ -347,6 +364,9 @@ def reset_interview():
         gr.update(interactive=True, visible=True, value="Fixed"),
         gr.update(visible=True),
         None,
+        None,
+        "",
+        gr.update(visible=True),
         "",
         "",
         "",
@@ -408,6 +428,25 @@ with gr.Blocks(title="InterviewIQ", delete_cache=(600, 1800)) as demo:
                 get_question(0),
                 elem_id="question",
             )
+
+            with gr.Column() as voice_panel:
+                with gr.Row():
+                    read_button = gr.Button("Read question aloud")
+                    stop_button = gr.Button("Stop playback")
+                playback_status = gr.Markdown()
+                with gr.Accordion("Answer by voice", open=False):
+                    gr.Markdown(
+                        "Record up to 90 seconds. Transcribe sends audio to Groq. "
+                        "Review the text before adding it to your answer."
+                    )
+                    recording = gr.Audio(
+                        sources=["microphone"],
+                        type="numpy",
+                        label="Recording",
+                    )
+                    transcribe_button = gr.Button("Transcribe with Whisper")
+                    transcript = gr.Textbox(label="Editable transcript", lines=3)
+                    append_button = gr.Button("Add transcript to answer")
 
             answer_box = gr.Textbox(
                 label="Your answer",
@@ -499,7 +538,35 @@ with gr.Blocks(title="InterviewIQ", delete_cache=(600, 1800)) as demo:
         mode,
         resume_panel,
         resume_file,
+        recording,
+        transcript,
+        voice_panel,
     ]
+
+    read_button.click(
+        fn=None, inputs=current_question, outputs=playback_status, js=READ_QUESTION
+    )
+    stop_button.click(fn=None, js=STOP_PLAYBACK)
+    recording.start_recording(fn=None, js=STOP_PLAYBACK)
+    transcribe_button.click(
+        fn=transcribe_answer,
+        inputs=recording,
+        outputs=[transcript, recording],
+        concurrency_id="interview-write",
+        concurrency_limit=1,
+    )
+    append_button.click(
+        fn=None,
+        inputs=[answer_box, transcript],
+        outputs=[answer_box, transcript],
+        js="""(draft, clip) => {
+            const text = (clip || "").trim();
+            if (!text) return [draft || "", ""];
+            return [[draft || "", text].filter(Boolean).join(" "), ""];
+        }""",
+    )
+    for button in (submit_button, reset_button, resume_button):
+        button.click(fn=None, js=STOP_PLAYBACK)
 
     resume_button.click(
         fn=start_resume,
@@ -511,6 +578,9 @@ with gr.Blocks(title="InterviewIQ", delete_cache=(600, 1800)) as demo:
             mode,
             resume_file,
             resume_panel,
+            recording,
+            transcript,
+            voice_panel,
         ],
         concurrency_id="interview-write",
         concurrency_limit=1,
