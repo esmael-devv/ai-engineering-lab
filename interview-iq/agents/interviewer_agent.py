@@ -3,6 +3,8 @@
 import json
 import logging
 
+from openai import OpenAIError
+
 from interview_bank import INTERVIEW_BANK
 
 LOG = logging.getLogger(__name__)
@@ -156,6 +158,6 @@ class InterviewerAgent:
                 if selected == option["id"]:
                     return option
             LOG.warning("Interviewer returned an invalid ID. Using ranked default.")
-        except Exception as exc:
+        except (OpenAIError, TimeoutError, ValueError) as exc:
             LOG.warning("Interviewer fallback: %s", type(exc).__name__)
         return choices[0]
