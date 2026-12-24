@@ -1,3 +1,4 @@
+from langsmith.wrappers import wrap_openai
 from openai import OpenAI
 
 from core.config import Settings
@@ -7,12 +8,14 @@ class LLMClient:
     def __init__(self, settings: Settings):
         self._settings = settings
 
-        self._client = OpenAI(
+        client = OpenAI(
             api_key=settings.groq_api_key.get_secret_value(),
             base_url="https://api.groq.com/openai/v1",
             timeout=settings.timeout_seconds,
             max_retries=settings.max_retries,
         )
+
+        self._client = wrap_openai(client)
 
     def chat(
         self,

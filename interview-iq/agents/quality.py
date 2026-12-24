@@ -1,9 +1,11 @@
 """Independent rubric judge. Only Python computes totals."""
+
 import json
 import logging
 import re
 from typing import Annotated, Literal
 
+from langsmith import traceable
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 LOG = logging.getLogger(__name__)
@@ -18,10 +20,20 @@ class Assessment(BaseModel):
     feedback: str = Field(min_length=1, max_length=900)
 
 
-TECH = {"correctness": 40, "relevance": 20, "depth": 15, "application": 15, "clarity": 10}
+TECH = {
+    "correctness": 40,
+    "relevance": 20,
+    "depth": 15,
+    "application": 15,
+    "clarity": 10,
+}
 BEHAVIOR = {"context": 15, "ownership": 20, "actions": 30, "outcome": 25, "clarity": 10}
 
 
+@traceable(
+    name="AI Quality Assessment",
+    run_type="chain",
+)
 def assess(client, question, answer):
     weights = BEHAVIOR if question["category"] == "behavioral" else TECH
     prompt = (
@@ -37,28 +49,38 @@ def assess(client, question, answer):
         + ". Give concise feedback under 80 words with one specific improvement "
         "and a strength if supported. No markdown fences."
     )
-    data = {"question": question["question"], "category": question["category"], "answer": answer}
+    data = {
+        "question": question["question"],
+        "category": question["category"],
+        "answer": answer,
+    }
     prompt += (
         " Use integer ratings only. Required JSON shape (replace sample values): "
-        + json.dumps({
-            "verdict": "substantive",
-            "scores": dict.fromkeys(weights, 0),
-            "feedback": "One short coaching paragraph.",
-        })
+        + json.dumps(
+            {
+                "verdict": "substantive",
+                "scores": dict.fromkeys(weights, 0),
+                "feedback": "One short coaching paragraph.",
+            }
+        )
     )
     for attempt in range(2):
         try:
-            raw = client.generate([
-                {"role": "system", "content": prompt},
-                {"role": "user", "content": json.dumps(data)},
-            ])
+            raw = client.generate(
+                [
+                    {"role": "system", "content": prompt},
+                    {"role": "user", "content": json.dumps(data)},
+                ]
+            )
         except Exception as exc:
             if not attempt:
                 raise
             LOG.warning("Quality retry failed: %s", type(exc).__name__)
             break
         # Accept a single fenced JSON object, never arbitrary surrounding prose.
-        fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", raw.strip(), re.I | re.S)
+        fenced = re.fullmatch(
+            r"```(?:json)?\s*(.*?)\s*```", raw.strip(), re.IGNORECASE | re.DOTALL
+        )
         try:
             result = Assessment.model_validate_json(fenced[1] if fenced else raw)
             if result.scores.keys() == weights.keys():

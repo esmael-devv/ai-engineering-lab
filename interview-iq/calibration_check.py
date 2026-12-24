@@ -1,4 +1,5 @@
 """Run manually. Uses three live model requests, independent of the tool selector."""
+
 from agents.quality import assess
 from core.config import load_settings
 from core.llm_client import LLMClient
@@ -7,16 +8,24 @@ from tools.relevance_scorer import score_relevance
 
 CASES = [
     ("terms", 100, "Idempotency, event ID, deduplication, offset, transactions."),
-    ("incorrect", 100, (
-        "Idempotency is unnecessary. I would ignore the event ID, disable "
-        "deduplication, commit the offset before processing and avoid transactions entirely."
-    )),
-    ("paraphrase", 0, (
-        "I would assign every incoming message a unique identifier and enforce a "
-        "unique constraint in the database. The business operation and recording "
-        "of that identifier would happen atomically so that replaying the same "
-        "message cannot produce duplicate business effects."
-    )),
+    (
+        "incorrect",
+        100,
+        (
+            "Idempotency is unnecessary. I would ignore the event ID, disable "
+            "deduplication, commit the offset before processing and avoid transactions entirely."
+        ),
+    ),
+    (
+        "paraphrase",
+        0,
+        (
+            "I would assign every incoming message a unique identifier and enforce a "
+            "unique constraint in the database. The business operation and recording "
+            "of that identifier would happen atomically so that replaying the same "
+            "message cannot produce duplicate business effects."
+        ),
+    ),
 ]
 
 

@@ -6,8 +6,12 @@ from collections.abc import Iterator
 SECTION_NAMES = {
     "summary": ("summary", "professional summary", "profile", "career objective"),
     "experience": (
-        "experience", "professional experience", "work experience",
-        "employment history", "work history", "relevant experience",
+        "experience",
+        "professional experience",
+        "work experience",
+        "employment history",
+        "work history",
+        "relevant experience",
     ),
     "skills": ("skills", "technical skills", "core competencies", "technologies"),
     "education": ("education", "academic background", "qualifications"),
@@ -58,13 +62,15 @@ def chunk_resume(
         words = list(WORD.finditer(text))
         for start in range(0, len(words), max_words - overlap):
             end = min(start + max_words, len(words))
-            chunks.append({
-                "chunk_id": f"p{number}-c{len(chunks) + 1}",
-                "page_number": number,
-                "section": section,
-                "text": text[words[start].start():words[end - 1].end()],
-                "word_count": end - start,
-            })
+            chunks.append(
+                {
+                    "chunk_id": f"p{number}-c{len(chunks) + 1}",
+                    "page_number": number,
+                    "section": section,
+                    "text": text[words[start].start() : words[end - 1].end()],
+                    "word_count": end - start,
+                }
+            )
             if end == len(words):
                 break
     return chunks

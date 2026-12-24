@@ -42,11 +42,13 @@ def parse_resume(file_path: str | Path) -> dict:
                 raise ResumeError("Resume exceeds the 30-page limit.")
             for number, page in enumerate(reader.pages, start=1):
                 text = _normalize(page.extract_text() or "")
-                pages.append({
-                    "page_number": number,
-                    "text": text,
-                    "word_count": len(text.split()),
-                })
+                pages.append(
+                    {
+                        "page_number": number,
+                        "text": text,
+                        "word_count": len(text.split()),
+                    }
+                )
     except ResumeError:
         raise
     except Exception as exc:

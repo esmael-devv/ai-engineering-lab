@@ -1,4 +1,5 @@
 """Generate PDF fixtures locally so tests never require a real resume."""
+
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -18,16 +19,20 @@ class ResumeTests(unittest.TestCase):
 
     def write_pdf(self, *texts, encrypted=False):
         writer = PdfWriter()
-        font = DictionaryObject({
-            NameObject("/Type"): NameObject("/Font"),
-            NameObject("/Subtype"): NameObject("/Type1"),
-            NameObject("/BaseFont"): NameObject("/Helvetica"),
-        })
+        font = DictionaryObject(
+            {
+                NameObject("/Type"): NameObject("/Font"),
+                NameObject("/Subtype"): NameObject("/Type1"),
+                NameObject("/BaseFont"): NameObject("/Helvetica"),
+            }
+        )
         for text in texts:
             page = writer.add_blank_page(width=612, height=792)
             if text:
                 fonts = DictionaryObject({NameObject("/F1"): font})
-                page[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): fonts})
+                page[NameObject("/Resources")] = DictionaryObject(
+                    {NameObject("/Font"): fonts}
+                )
                 stream = DecodedStreamObject()
                 stream.set_data(f"BT /F1 12 Tf 40 700 Td ({text}) Tj ET".encode())
                 page[NameObject("/Contents")] = stream
@@ -45,7 +50,9 @@ class ResumeTests(unittest.TestCase):
         self.assertEqual(result["pages"][0]["text"], "Java and Kafka")
 
     def test_sections(self):
-        self.assertEqual(_normalize(" Skills\r\n\r\n\n Java\t AWS "), "Skills\n\nJava AWS")
+        self.assertEqual(
+            _normalize(" Skills\r\n\r\n\n Java\t AWS "), "Skills\n\nJava AWS"
+        )
 
     def test_missing(self):
         with self.assertRaises(FileNotFoundError):

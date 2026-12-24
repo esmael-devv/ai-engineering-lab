@@ -1,5 +1,7 @@
 import json
 
+from langsmith import traceable
+
 from agents.quality import assess
 from core.llm_client import LLMClient
 from tools.tool_registry import TOOL_REGISTRY, TOOL_SCHEMAS
@@ -26,6 +28,10 @@ class EvaluatorAgent:
     def __init__(self, client: LLMClient):
         self.client = client
 
+    @traceable(
+        name="Execute Evaluation Tool",
+        run_type="tool",
+    )
     def _execute_tool(
         self,
         tool_name: str,
@@ -45,6 +51,10 @@ class EvaluatorAgent:
 
         return function(answer)
 
+    @traceable(
+        name="Evaluate Candidate Answer",
+        run_type="chain",
+    )
     def evaluate(
         self,
         question: dict,

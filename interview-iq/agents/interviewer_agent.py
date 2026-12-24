@@ -21,36 +21,60 @@ def probe(parent, level, prompt, keywords):
 # Each row has a foundational, applied and advanced probe, in that order.
 PROBES = {
     "Q001": [
-        ("Why might a consumer see the same event twice after a crash?",
-         "offset|commit|retry|duplicate"),
-        ("How would you store an event ID so two consumers cannot both process it?",
-         "event id|unique constraint|transaction|insert"),
-        ("A database write succeeds before the offset commit fails. How do you recover?",
-         "offset|replay|idempotency|transaction"),
+        (
+            "Why might a consumer see the same event twice after a crash?",
+            "offset|commit|retry|duplicate",
+        ),
+        (
+            "How would you store an event ID so two consumers cannot both process it?",
+            "event id|unique constraint|transaction|insert",
+        ),
+        (
+            "A database write succeeds before the offset commit fails. How do you recover?",
+            "offset|replay|idempotency|transaction",
+        ),
     ],
     "Q002": [
-        ("Describe the incident and your specific responsibility.",
-         "production|impact|responsible|team"),
-        ("How did you isolate the root cause and verify your fix?",
-         "root cause|metrics|latency|verified"),
-        ("What trade-off did you make, and how did you prevent a recurrence?",
-         "trade-off|monitoring|alert|impact"),
+        (
+            "Describe the incident and your specific responsibility.",
+            "production|impact|responsible|team",
+        ),
+        (
+            "How did you isolate the root cause and verify your fix?",
+            "root cause|metrics|latency|verified",
+        ),
+        (
+            "What trade-off did you make, and how did you prevent a recurrence?",
+            "trade-off|monitoring|alert|impact",
+        ),
     ],
     "Q003": [
-        ("How does a queue help when notification traffic spikes?",
-         "queue|buffer|workers|backlog"),
-        ("How would you retry failed notifications without sending duplicates?",
-         "retry|backoff|idempotency|message id"),
-        ("How would you protect healthy tenants when one provider stalls?",
-         "timeout|rate limit|isolation|circuit breaker"),
+        (
+            "How does a queue help when notification traffic spikes?",
+            "queue|buffer|workers|backlog",
+        ),
+        (
+            "How would you retry failed notifications without sending duplicates?",
+            "retry|backoff|idempotency|message id",
+        ),
+        (
+            "How would you protect healthy tenants when one provider stalls?",
+            "timeout|rate limit|isolation|circuit breaker",
+        ),
     ],
     "Q004": [
-        ("Why split a document into chunks before embedding it?",
-         "chunks|context|retrieval|embeddings"),
-        ("How would you debug a relevant passage missing from the top results?",
-         "retrieval|chunks|similarity|top k"),
-        ("How would you measure retrieval quality separately from answer quality?",
-         "recall|precision|ground truth|faithfulness"),
+        (
+            "Why split a document into chunks before embedding it?",
+            "chunks|context|retrieval|embeddings",
+        ),
+        (
+            "How would you debug a relevant passage missing from the top results?",
+            "retrieval|chunks|similarity|top k",
+        ),
+        (
+            "How would you measure retrieval quality separately from answer quality?",
+            "recall|precision|ground truth|faithfulness",
+        ),
     ],
 }
 
@@ -84,10 +108,12 @@ class InterviewerAgent:
         if sum(row["topic"] == topic for row in history) >= 3:
             same = []
         target = LEVELS.index(level)
-        same.sort(key=lambda q: (
-            abs(LEVELS.index(q["level"]) - target),
-            -LEVELS.index(q["level"]),
-        ))
+        same.sort(
+            key=lambda q: (
+                abs(LEVELS.index(q["level"]) - target),
+                -LEVELS.index(q["level"]),
+            )
+        )
         # Prefer the suggested difficulty. For high scores, allow a topic change.
         choices = same[:2] if same and score < 90 else rotation + same[:1]
         if not choices:
@@ -97,26 +123,35 @@ class InterviewerAgent:
 
         context = {
             "history": [
-                [row["topic"], (row["evaluation"].get("quality") or {}).get("score", row["relevance_score"]),
-                 row["evaluation"]["score_relevance"]["missing_keywords"]]
+                [
+                    row["topic"],
+                    (row["evaluation"].get("quality") or {}).get(
+                        "score", row["relevance_score"]
+                    ),
+                    row["evaluation"]["score_relevance"]["missing_keywords"],
+                ]
                 for row in history
             ],
             "target_level": level,
             "options": [
-                [q["id"], q.get("level", "new topic"), q["question"]]
-                for q in choices
+                [q["id"], q.get("level", "new topic"), q["question"]] for q in choices
             ],
         }
         try:
-            selected = self.client.generate([
-                {"role": "system", "content": (
-                    "Choose the best next interview question based on the routing score. "
-                    "History rows contain topic, routing score and unmatched terms. "
-                    "Prefer the target level. At 90% or higher favor a new topic. "
-                    "Return only one exact option ID."
-                )},
-                {"role": "user", "content": json.dumps(context)},
-            ]).strip()
+            selected = self.client.generate(
+                [
+                    {
+                        "role": "system",
+                        "content": (
+                            "Choose the best next interview question based on the routing score. "
+                            "History rows contain topic, routing score and unmatched terms. "
+                            "Prefer the target level. At 90% or higher favor a new topic. "
+                            "Return only one exact option ID."
+                        ),
+                    },
+                    {"role": "user", "content": json.dumps(context)},
+                ]
+            ).strip()
             for option in choices:
                 if selected == option["id"]:
                     return option

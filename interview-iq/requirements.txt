@@ -1,6 +1,9 @@
 # LLM integration
 openai
 
+# AI observability
+langsmith>=0.14.9
+
 # Environment configuration
 python-dotenv
 

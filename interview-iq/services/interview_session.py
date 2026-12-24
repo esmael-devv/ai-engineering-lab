@@ -1,3 +1,5 @@
+from langsmith import traceable
+
 from agents.coach_agent import CoachAgent
 from agents.evaluator_agent import EvaluatorAgent
 from core.session_memory import SessionMemory
@@ -15,6 +17,7 @@ class InterviewSession:
         self.coach = coach
         self.memory = memory
 
+    @traceable(name="Submit Interview Answer")
     def submit_answer(
         self,
         question: dict,
@@ -29,11 +32,13 @@ class InterviewSession:
 
         return evaluation
 
+    @traceable(name="Generate Performance Report")
     def generate_final_report(self) -> dict:
         history = self.memory.get_history()
 
         return ReportService.generate_final_report(history)
 
+    @traceable(name="Ask Interview Coach")
     def ask_agent(self, question: str) -> str:
         history = self.memory.get_history()
 

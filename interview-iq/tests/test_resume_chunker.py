@@ -5,28 +5,37 @@ from resume.parser import _normalize
 
 
 def document(*texts):
-    return {"pages": [
-        {"page_number": i, "text": _normalize(text)}
-        for i, text in enumerate(texts, 1)
-    ]}
+    return {
+        "pages": [
+            {"page_number": i, "text": _normalize(text)}
+            for i, text in enumerate(texts, 1)
+        ]
+    }
 
 
 class ChunkTests(unittest.TestCase):
     def test_headings(self):
-        rows = chunk_resume(document(
-            "Sam\nPROFESSIONAL EXPERIENCE\nBuilt Kafka consumers\nSkills: Java, AWS"
-        ))
-        self.assertEqual([r["section"] for r in rows], ["general", "experience", "skills"])
+        rows = chunk_resume(
+            document(
+                "Sam\nPROFESSIONAL EXPERIENCE\nBuilt Kafka consumers\nSkills: Java, AWS"
+            )
+        )
+        self.assertEqual(
+            [r["section"] for r in rows], ["general", "experience", "skills"]
+        )
         self.assertEqual(rows[-1]["text"], "Java, AWS")
 
     def test_cross_page_context(self):
-        rows = chunk_resume(document(
-            "Experience\nFirst role", "", "Second role\nEducation", "MS CS"
-        ))
+        rows = chunk_resume(
+            document("Experience\nFirst role", "", "Second role\nEducation", "MS CS")
+        )
         self.assertEqual(
             [(r["page_number"], r["section"], r["text"]) for r in rows],
-            [(1, "experience", "First role"), (3, "experience", "Second role"),
-             (4, "education", "MS CS")],
+            [
+                (1, "experience", "First role"),
+                (3, "experience", "Second role"),
+                (4, "education", "MS CS"),
+            ],
         )
 
     def test_overlap_and_end(self):
@@ -51,7 +60,9 @@ class ChunkTests(unittest.TestCase):
         for count in range(1, 40):
             words = [str(i) for i in range(count)]
             for overlap in range(5):
-                rows = chunk_resume(document(" ".join(words)), max_words=5, overlap=overlap)
+                rows = chunk_resume(
+                    document(" ".join(words)), max_words=5, overlap=overlap
+                )
                 rebuilt = rows[0]["text"].split()
                 for row in rows[1:]:
                     rebuilt.extend(row["text"].split()[overlap:])

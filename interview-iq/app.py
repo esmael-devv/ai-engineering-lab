@@ -3,6 +3,7 @@ import logging
 from pathlib import Path
 
 import gradio as gr
+from langsmith import traceable
 
 from agents.coach_agent import CoachAgent
 from agents.evaluator_agent import EvaluatorAgent
@@ -216,6 +217,16 @@ def start_resume(path, memory):
     )
 
 
+@traceable(
+    name="Interview IQ - Answer Submission",
+    run_type="chain",
+    process_inputs=lambda inputs: {
+        "mode": inputs.get("mode"),
+    },
+    process_outputs=lambda outputs: {
+        "status": "completed",
+    },
+)
 def submit_answer(answer, memory, mode):
     if not answer or not answer.strip():
         raise gr.Error("Please enter an answer.")

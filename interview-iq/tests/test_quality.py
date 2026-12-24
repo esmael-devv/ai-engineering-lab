@@ -10,9 +10,13 @@ from interview_bank import INTERVIEW_BANK
 class TestQuality(unittest.TestCase):
     def judge(self, scores, verdict="substantive", index=0):
         client = Mock()
-        client.generate.return_value = json.dumps({
-            "scores": scores, "verdict": verdict, "feedback": "Explain the failure mode."
-        })
+        client.generate.return_value = json.dumps(
+            {
+                "scores": scores,
+                "verdict": verdict,
+                "feedback": "Explain the failure mode.",
+            }
+        )
         return assess(client, INTERVIEW_BANK[index], "demo")[0]
 
     def test_caps(self):
@@ -36,18 +40,30 @@ class TestQuality(unittest.TestCase):
     def test_zero_overrides_keywords(self):
         client = Mock()
         client.generate.return_value = "invalid"
-        history = [{
-            "question_id": "Q001", "topic": "Kafka", "relevance_score": 100,
-            "evaluation": {"quality": {"score": 0}, "score_relevance": {"missing_keywords": []}},
-        }]
-        self.assertEqual(InterviewerAgent(client).select(history)["level"], "foundation")
+        history = [
+            {
+                "question_id": "Q001",
+                "topic": "Kafka",
+                "relevance_score": 100,
+                "evaluation": {
+                    "quality": {"score": 0},
+                    "score_relevance": {"missing_keywords": []},
+                },
+            }
+        ]
+        self.assertEqual(
+            InterviewerAgent(client).select(history)["level"], "foundation"
+        )
 
     def test_behavioral_retry(self):
         client = Mock()
-        valid = json.dumps({
-            "verdict": "substantive", "scores": dict.fromkeys(BEHAVIOR, 3),
-            "feedback": "Explain the outcome."
-        })
+        valid = json.dumps(
+            {
+                "verdict": "substantive",
+                "scores": dict.fromkeys(BEHAVIOR, 3),
+                "feedback": "Explain the outcome.",
+            }
+        )
         client.generate.side_effect = [valid.replace("ownership", "task"), valid]
         result, _ = assess(client, INTERVIEW_BANK[1], "demo")
         self.assertEqual(result["score"], 75)
@@ -55,10 +71,17 @@ class TestQuality(unittest.TestCase):
 
     def test_fenced_response(self):
         client = Mock()
-        client.generate.return_value = "```json\n" + json.dumps({
-            "verdict": "substantive", "scores": dict.fromkeys(TECH, 3),
-            "feedback": "Explain the outcome."
-        }) + "\n```"
+        client.generate.return_value = (
+            "```json\n"
+            + json.dumps(
+                {
+                    "verdict": "substantive",
+                    "scores": dict.fromkeys(TECH, 3),
+                    "feedback": "Explain the outcome.",
+                }
+            )
+            + "\n```"
+        )
         self.assertEqual(assess(client, INTERVIEW_BANK[0], "demo")[0]["score"], 75)
         client.generate.assert_called_once()
 
